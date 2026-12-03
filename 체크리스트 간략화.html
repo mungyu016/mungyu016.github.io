@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>세대 하자 체크</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Barlow+Condensed:wght@600&display=swap">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+
+</head>
+<body>
+<style>
+/* Layout: one-column field form. A sticky door-plate (동·호) on top, the entry form below,
+   the unit's saved defects after that, Excel export at the bottom. */
+:root{
+  --bg:#EEF1F4; --surface:#FFFFFF; --field:#F6F8FA; --ink:#16212C; --muted:#5B6877; --line:#D5DCE3;
+  --chip:#E6EBF0; --navy:#1F3347; --navy-ink:#FFFFFF;
+  --accent:#F2B705; --accent-ink:#1B1600;
+  --plate:#1F3347; --plate-ink:#FFFFFF; --plate-line:rgba(255,255,255,.5); --plate-sub:#C3D0DC;
+  --note-bg:#FFF4D6; --note-line:#E8C766; --note-ink:#4A3500;
+  --danger:#B3261E; --danger-ink:#FFFFFF; --focus:#1F66D1;
+  --font-body:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --font-num:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F161D; --surface:#18222C; --field:#111A22; --ink:#E8EDF2; --muted:#9AA7B4; --line:#2A3744;
+    --chip:#223140; --navy:#3B5B7A; --navy-ink:#FFFFFF;
+    --accent:#F2B705; --accent-ink:#1B1600;
+    --plate:#1C2D3E; --plate-ink:#FFFFFF; --plate-line:rgba(255,255,255,.5); --plate-sub:#B4C3D1;
+    --note-bg:#3A2F10; --note-line:#7A6320; --note-ink:#FFE29A;
+    --danger:#FF9C94; --danger-ink:#3B0B07; --focus:#7DB3FF;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F161D; --surface:#18222C; --field:#111A22; --ink:#E8EDF2; --muted:#9AA7B4; --line:#2A3744;
+  --chip:#223140; --navy:#3B5B7A; --navy-ink:#FFFFFF;
+  --accent:#F2B705; --accent-ink:#1B1600;
+  --plate:#1C2D3E; --plate-ink:#FFFFFF; --plate-line:rgba(255,255,255,.5); --plate-sub:#B4C3D1;
+  --note-bg:#3A2F10; --note-line:#7A6320; --note-ink:#FFE29A;
+  --danger:#FF9C94; --danger-ink:#3B0B07; --focus:#7DB3FF;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--plate);z-index:10}
+.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+button,input,select{font-family:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);opacity:0}
+
+.plate-bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--plate);color:var(--plate-ink)}
+.plate-bar .wrap{padding-top:10px;padding-bottom:10px}
+.plate{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px}
+.pf{display:flex;align-items:baseline;gap:6px}
+.pf input{width:5.4ch;min-width:0;font:600 38px/1.1 var(--font-num);letter-spacing:.02em;text-align:right;color:inherit;background:transparent;border:0;border-bottom:2px solid var(--plate-line);border-radius:0;padding:2px 2px}
+.pf input::placeholder{color:var(--plate-sub);opacity:.6}
+.pf span{font-size:16px;font-weight:500}
+.plate-meta{margin:2px 0 0;font-size:13px;color:var(--plate-sub)}
+
+main{padding-top:16px;padding-bottom:40px;display:grid;gap:16px}
+section{min-width:0}
+h2{margin:0 0 12px;font-size:17px;font-weight:700}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.hint{margin:0;color:var(--muted);font-size:14px}
+.note{border-radius:10px;padding:10px 12px;font-size:14px;background:var(--note-bg);border:1px solid var(--note-line);color:var(--note-ink)}
+
+.recent{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.recent .chip{flex:none}
+.recent-label{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
+
+form{display:grid;gap:16px}
+.field{display:grid;gap:6px;min-width:0}
+.field>label,.field>.lbl{font-size:13px;font-weight:700;color:var(--muted)}
+.in{width:100%;min-height:48px;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{max-width:100%;min-height:38px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font-size:14px;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:var(--navy-ink)}
+
+.btn{min-height:48px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:15px;font-weight:500;cursor:pointer}
+.btn:disabled{opacity:.55;cursor:default}
+.btn-primary{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:17px;font-weight:700;cursor:pointer}
+.btn-primary:disabled{opacity:.6;cursor:default}
+.btn-sm{min-height:40px;padding:0 14px;font-size:14px}
+.btn-danger[data-armed]{background:var(--danger);border-color:var(--danger);color:var(--danger-ink)}
+.clear-box{margin:0}
+.clear-box p{margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.photo-meta{font-size:13px;color:var(--muted)}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.thumb{position:relative;width:76px;height:76px;padding:0;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--chip)}
+button.thumb{cursor:zoom-in}
+.thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.thumb .x{position:absolute;top:2px;right:2px;width:32px;height:32px;border:0;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.err{margin:0;color:var(--danger);font-size:14px;font-weight:500}
+
+.item{display:grid;gap:6px;padding:14px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0;padding-top:0}
+.item-sub{font-size:13px;color:var(--muted)}
+.item-desc{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+
+.export-grid{display:grid;gap:12px}
+select.in{appearance:auto}
+
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:calc(100% - 32px);z-index:20;padding:10px 16px;border-radius:999px;background:var(--navy);color:var(--navy-ink);font-size:14px;font-weight:500;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#lb{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.88);cursor:zoom-out}
+#lb img{max-width:100%;max-height:100%;border-radius:6px}
+@media (prefers-reduced-motion:no-preference){ #toast{transition:opacity .2s} }
+</style>
+
+<header class="plate-bar">
+  <div class="wrap">
+    <div class="plate">
+      <label class="pf"><input id="dong" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="101" aria-label="동"><span>동</span></label>
+      <label class="pf"><input id="ho" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="2301" aria-label="호수"><span>호</span></label>
+    </div>
+    <p class="plate-meta" id="meta" aria-live="polite"></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="note" id="note" role="status" hidden></div>
+
+  <section class="card">
+    <div class="field">
+      <label for="day">점검 날짜</label>
+      <select class="in" id="day"></select>
+      <p class="hint" id="day-hint"></p>
+    </div>
+  </section>
+
+  <section id="recent-box" hidden>
+    <p class="recent-label">최근 점검한 세대</p>
+    <div class="recent" id="recent"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="form-title">하자 입력</h2>
+    <form id="entry" autocomplete="off">
+      <div class="field">
+        <label for="trade">공종</label>
+        <input class="in" id="trade" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: 타일">
+        <div class="chips" id="trade-chips"></div>
+      </div>
+      <div class="field">
+        <label for="place">위치</label>
+        <input class="in" id="place" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: 욕실1">
+        <div class="chips" id="place-chips"></div>
+      </div>
+      <div class="field">
+        <label for="desc">하자내용</label>
+        <input class="in" id="desc" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="예: 바닥 타일 들뜸">
+        <div class="chips" id="desc-chips"></div>
+      </div>
+      <div class="field">
+        <span class="lbl">사진 <span class="photo-meta" id="photo-count">0/4</span></span>
+        <div class="row">
+          <label class="btn" for="cam">촬영</label>
+          <label class="btn" for="alb">앨범에서 선택</label>
+          <span class="photo-meta" id="photo-busy" role="status"></span>
+        </div>
+        <input class="sr" id="cam" type="file" accept="image/*" capture="environment" tabindex="-1">
+        <input class="sr" id="alb" type="file" accept="image/*" multiple tabindex="-1">
+        <div class="thumbs" id="form-thumbs"></div>
+      </div>
+      <p class="err" id="form-err" role="alert" hidden></p>
+      <button class="btn-primary" id="save" type="submit">저장하고 다음</button>
+      <button class="btn" id="cancel-edit" type="button" hidden>수정 취소</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2 id="list-title">이 세대의 기록</h2>
+    <div id="list"></div>
+  </section>
+
+  <section class="card">
+    <h2>엑셀로 저장</h2>
+    <div class="export-grid">
+      <div class="field">
+        <label for="scope">내보낼 범위</label>
+        <select class="in" id="scope"></select>
+      </div>
+      <button class="btn-primary" id="export" type="button">엑셀 파일로 저장</button>
+      <p class="hint" id="export-msg" role="status">열 순서: 동, 호수, 공종, 위치, 하자내용, 사진. 위에서 고른 점검 날짜의 기록만 들어갑니다.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>새로 시작</h2>
+    <div class="export-grid">
+      <p class="hint">엑셀로 저장한 뒤, 모든 날짜의 기록과 사진을 지우고 빈 상태로 시작합니다.</p>
+      <button class="btn" id="clear-open" type="button">모든 기록 지우기</button>
+      <div class="note clear-box" id="clear-box" hidden>
+        <p id="clear-text"></p>
+        <div class="row">
+          <button class="btn btn-sm" id="clear-cancel" type="button">취소</button>
+          <button class="btn btn-sm btn-danger" id="clear-go" type="button" data-armed>모두 지우기</button>
+        </div>
+      </div>
+      <p class="hint" id="clear-msg" role="status"></p>
+    </div>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="lb" hidden><img alt="하자 사진 크게 보기"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ---------- helpers ---------- */
+var $ = function(s){ return document.querySelector(s); };
+function el(tag, props){
+  var n = document.createElement(tag);
+  if (props) Object.keys(props).forEach(function(k){
+    if (k === 'class') n.className = props[k];
+    else if (k === 'text') n.textContent = props[k];
+    else if (k === 'data') Object.keys(props[k]).forEach(function(d){ n.dataset[d] = props[k][d]; });
+    else n.setAttribute(k, props[k]);
+  });
+  for (var i = 2; i < arguments.length; i++) {
+    var c = arguments[i];
+    if (c == null) continue;
+    n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return n;
+}
+var LS = {
+  get: function(k){ try { return localStorage.getItem('hj:' + k) || ''; } catch(e){ return ''; } },
+  set: function(k, v){ try { localStorage.setItem('hj:' + k, v); } catch(e){} }
+};
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function withTimeout(p, ms){
+  return Promise.race([p, new Promise(function(_, rej){ setTimeout(function(){ rej({ code: 'timeout' }); }, ms); })]);
+}
+function newId(prefix){ return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+var nat = function(a, b){ return String(a).localeCompare(String(b), 'ko', { numeric: true }); };
+
+/* ---------- dates: a record's day is taken from the moment it was first saved (device clock) ---------- */
+function dayStr(t){
+  var d = new Date(t), z = function(n){ return String(n).padStart(2, '0'); };
+  return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+}
+function dayOf(d){ return d.ts ? dayStr(d.ts) : '날짜없음'; }
+function selDay(){ return S.day === 'today' ? dayStr(Date.now()) : S.day; }
+function inView(d){ return S.day === 'all' || dayOf(d) === selDay(); }
+function viewDefects(){ return S.defects.filter(inView); }
+function dayLabel(day){
+  if (day === dayStr(Date.now())) return '오늘';
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? Number(day.slice(5, 7)) + '/' + Number(day.slice(8)) : day;
+}
+function dayName(){ return S.day === 'all' ? '전체 날짜' : dayLabel(selDay()); }
+
+/* ---------- which records have been saved to Excel (per browser) ---------- */
+function lsGet(k){ try { return localStorage.getItem('hj:' + k) || ''; } catch(e){ return ''; } }
+function expMap(){ try { return JSON.parse(lsGet('exp') || '{}') || {}; } catch(e){ return {}; } }
+function markExported(list){
+  var m = expMap();
+  list.forEach(function(d){ m[d.id] = d.upd || d.ts || 1; });
+  try { localStorage.setItem('hj:exp', JSON.stringify(m)); } catch(e){}
+}
+function unexported(){
+  var m = expMap();
+  return S.defects.filter(function(d){ return m[d.id] !== (d.upd || d.ts || 1); });
+}
+
+/* ---------- starter suggestions (replaced by what you actually use) ---------- */
+var DEF_TRADE = ['타일','도배','도장','바닥재','창호','가구','전기','설비','방수','미장','조적','기타'];
+var DEF_PLACE = ['현관','거실','주방','안방','침실2','침실3','욕실1','욕실2','발코니','다용도실','드레스룸','복도'];
+var DEF_DESC = {
+  '타일':['들뜸','깨짐','줄눈 불량','오염','단차'],
+  '도배':['들뜸','찢김','오염','이음부 벌어짐','곰팡이'],
+  '도장':['얼룩','흘러내림','페인트 튐','누락'],
+  '바닥재':['들뜸','긁힘','이음부 벌어짐','꺼짐'],
+  '창호':['작동 불량','유리 흠집','실리콘 불량','잠금 불량'],
+  '가구':['문 처짐','긁힘','파손','손잡이 불량'],
+  '전기':['콘센트 불량','스위치 불량','조명 불량'],
+  '설비':['누수','배수 불량','수전 불량','변기 불량'],
+  '방수':['누수 흔적','실리콘 불량'],
+  '미장':['균열','면 불량','모서리 파손'],
+  '조적':['균열']
+};
+var MAXP = 4;
+
+/* ---------- state ---------- */
+var S = {
+  col: null,            // db collection of this viewer's private data, or null (memory only)
+  mode: 'loading',      // loading | slow | ready | nodb | readonly | error
+  day: 'today',         // 'today' | 'all' | 'YYYY-MM-DD' : which day is shown and exported
+  defects: [],
+  photos: new Map(),    // photo id -> data URL
+  editing: null,
+  form: { photos: [] },
+  busy: false,
+  downloads: null
+};
+var inflight = new Map();
+
+/* ---------- device storage (IndexedDB) for when the page is opened as a plain file ---------- */
+var IDB = {
+  db: null,
+  open: function(){
+    return new Promise(function(res, rej){
+      try {
+        var r = indexedDB.open('hajachek', 1);
+        r.onupgradeneeded = function(){ r.result.createObjectStore('kv', { keyPath: 'id' }); };
+        r.onsuccess = function(){ IDB.db = r.result; res(true); };
+        r.onerror = function(){ rej(r.error); };
+      } catch (e) { rej(e); }
+    });
+  },
+  put: function(row){
+    if (!IDB.db) return Promise.resolve();
+    return new Promise(function(res){
+      try { var t = IDB.db.transaction('kv', 'readwrite'); t.objectStore('kv').put(row); t.oncomplete = res; t.onerror = res; t.onabort = res; } catch (e) { res(); }
+    });
+  },
+  del: function(id){
+    if (!IDB.db) return Promise.resolve();
+    return new Promise(function(res){
+      try { var t = IDB.db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(id); t.oncomplete = res; t.onerror = res; t.onabort = res; } catch (e) { res(); }
+    });
+  },
+  clear: function(){
+    if (!IDB.db) return Promise.resolve();
+    return new Promise(function(res){
+      try { var t = IDB.db.transaction('kv', 'readwrite'); t.objectStore('kv').clear(); t.oncomplete = res; t.onerror = res; t.onabort = res; } catch (e) { res(); }
+    });
+  },
+  all: function(){
+    return new Promise(function(res){
+      try {
+        var q = IDB.db.transaction('kv').objectStore('kv').getAll();
+        q.onsuccess = function(){ res(q.result || []); };
+        q.onerror = function(){ res([]); };
+      } catch (e) { res([]); }
+    });
+  }
+};
+
+/* ---------- storage layer ---------- */
+function writeDefect(id, doc){
+  if (S.col) return withTimeout(S.col.doc(id).set(doc), 15000);
+  var row = Object.assign({ id: id }, doc);
+  var i = S.defects.findIndex(function(x){ return x.id === id; });
+  if (i >= 0) S.defects[i] = row; else S.defects.push(row);
+  return IDB.put(row);
+}
+function writePhoto(id, doc){
+  if (S.col) return withTimeout(S.col.doc(id).set(doc), 15000);
+  return IDB.put({ id: id, kind: 'photo', data: doc.data });
+}
+function dropPhoto(id){
+  S.photos.delete(id);
+  if (S.col) return withTimeout(S.col.doc(id).delete(), 15000);
+  return IDB.del(id);
+}
+function dropDefect(id){
+  if (S.col) return withTimeout(S.col.doc(id).delete(), 15000);
+  S.defects = S.defects.filter(function(x){ return x.id !== id; });
+  return IDB.del(id);
+}
+function loadPhoto(id){
+  if (S.photos.has(id)) return Promise.resolve(S.photos.get(id));
+  if (!S.col) return Promise.resolve(null);
+  if (inflight.has(id)) return inflight.get(id);
+  var p = S.col.doc(id).get().then(function(snap){
+    var d = snap.exists ? snap.data() : null;
+    var v = d && d.data ? d.data : null;
+    if (v) S.photos.set(id, v);
+    return v;
+  }).catch(function(){ return null; }).then(function(v){ inflight.delete(id); return v; });
+  inflight.set(id, p);
+  return p;
+}
+function failMsg(e){
+  var c = e && e.code;
+  if (c === 'quota_exceeded') return '저장 공간이 가득 찼습니다. 엑셀로 저장한 뒤 오래된 기록을 삭제하세요.';
+  if (c === 'invalid_argument') { S.mode = 'readonly'; renderNote(); return '저장 요청이 거부되었습니다. 이 계정의 권한을 확인하세요.'; }
+  if (c === 'resource_exhausted') return '요청이 많습니다. 잠시 후 다시 시도하세요.';
+  if (c === 'timeout') return '저장이 지연되고 있습니다. 연결을 확인하세요. 연결되면 자동으로 저장됩니다.';
+  return '저장하지 못했습니다. 다시 시도하세요.';
+}
+
+/* ---------- small UI helpers ---------- */
+var toastTimer = null;
+function toast(msg){
+  var t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.hidden = true; }, 2200);
+}
+function openLb(url){ var lb = $('#lb'); lb.querySelector('img').src = url; lb.hidden = false; }
+$('#lb').addEventListener('click', function(){ $('#lb').hidden = true; });
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape') $('#lb').hidden = true; });
+
+function curDong(){ return $('#dong').value.trim(); }
+function curHo(){ return $('#ho').value.trim(); }
+
+/* ---------- rendering ---------- */
+function renderNote(){
+  var t = '';
+  if (S.mode === 'nodb') t = '저장소에 연결되지 않았습니다. 이 화면을 닫거나 새로고침하면 기록이 사라지니, 점검이 끝나면 바로 엑셀로 저장하세요.';
+  else if (S.mode === 'local') t = '이 폰(브라우저)에 저장됩니다. 브라우저 데이터를 지우면 사라지니 점검이 끝나면 엑셀로 저장해 두세요.';
+  else if (S.mode === 'loading') t = '저장된 기록을 불러오는 중입니다…';
+  else if (S.mode === 'slow') t = '저장소 응답이 늦습니다. 연결되는 대로 기록이 표시됩니다.';
+  else if (S.mode === 'readonly') t = '이 계정으로는 기록을 저장할 수 없습니다. 엑셀 저장만 사용할 수 있습니다.';
+  else if (S.mode === 'error') t = '저장소 오류가 발생했습니다. 지금 보이는 기록은 엑셀로 저장해 두세요.';
+  var n = $('#note');
+  n.textContent = t; n.hidden = !t;
+}
+function unitDefects(){
+  var d = curDong(), h = curHo();
+  if (!d || !h) return null;
+  return viewDefects().filter(function(x){ return x.dong === d && x.ho === h; })
+    .sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+}
+function renderMeta(){
+  var u = unitDefects();
+  var parts = [];
+  parts.push(u === null ? '동과 호수를 입력하세요' : '이 세대 ' + u.length + '건');
+  if (S.day !== 'all') parts.push(dayName() + ' ' + viewDefects().length + '건');
+  parts.push('전체 ' + S.defects.length + '건');
+  parts.push(S.col ? '자동 저장' : (S.mode === 'local' ? '이 기기에 저장' : '저장 안 됨'));
+  $('#meta').textContent = parts.join(' · ');
+}
+function renderRecent(){
+  var m = new Map();
+  viewDefects().forEach(function(d){
+    var k = d.dong + '\u0000' + d.ho;
+    var o = m.get(k) || { dong: d.dong, ho: d.ho, n: 0, last: 0 };
+    o.n++; o.last = Math.max(o.last, d.ts || 0); m.set(k, o);
+  });
+  var list = Array.from(m.values()).sort(function(a, b){ return b.last - a.last; }).slice(0, 10);
+  $('#recent-box').hidden = list.length === 0;
+  $('#recent').replaceChildren.apply($('#recent'), list.map(function(o){
+    var on = o.dong === curDong() && o.ho === curHo();
+    var b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), text: o.dong + '동 ' + o.ho + '호 (' + o.n + ')' });
+    b.addEventListener('click', function(){
+      $('#dong').value = o.dong; $('#ho').value = o.ho;
+      onUnitInput();
+    });
+    return b;
+  }));
+}
+function ranked(list, key, defaults, limit){
+  var m = new Map();
+  list.forEach(function(d){
+    var v = (d[key] || '').trim();
+    if (!v) return;
+    var o = m.get(v) || { n: 0, last: 0 };
+    o.n++; o.last = Math.max(o.last, d.ts || 0); m.set(v, o);
+  });
+  var out = Array.from(m.entries()).sort(function(a, b){ return b[1].n - a[1].n || b[1].last - a[1].last; })
+    .map(function(e){ return e[0]; });
+  defaults.forEach(function(v){ if (!m.has(v)) out.push(v); });
+  return out.slice(0, limit);
+}
+function fillChips(sel, vals, input){
+  var box = $(sel);
+  box.replaceChildren.apply(box, vals.map(function(v){
+    var b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(input.value.trim() === v), text: v });
+    b.addEventListener('click', function(){ input.value = v; onFormInput(); });
+    return b;
+  }));
+}
+function renderChips(){
+  fillChips('#trade-chips', ranked(S.defects, 'trade', DEF_TRADE, 12), $('#trade'));
+  fillChips('#place-chips', ranked(S.defects, 'place', DEF_PLACE, 12), $('#place'));
+  var t = $('#trade').value.trim();
+  var scoped = t ? S.defects.filter(function(d){ return d.trade === t; }) : S.defects;
+  fillChips('#desc-chips', ranked(scoped, 'desc', DEF_DESC[t] || [], 10), $('#desc'));
+}
+function renderFormPhotos(){
+  var box = $('#form-thumbs');
+  box.replaceChildren.apply(box, S.form.photos.map(function(p, i){
+    var wrap = el('div', { class: 'thumb' });
+    if (p.data) {
+      var img = el('img', { alt: '첨부 사진' }); img.src = p.data; wrap.append(img);
+    } else if (p.id) {
+      loadPhoto(p.id).then(function(url){ if (url) { p.data = url; renderFormPhotos(); } });
+    }
+    var x = el('button', { type: 'button', class: 'x', 'aria-label': '사진 삭제', text: '×' });
+    x.addEventListener('click', function(){ S.form.photos.splice(i, 1); renderFormPhotos(); });
+    wrap.append(x);
+    return wrap;
+  }));
+  $('#photo-count').textContent = S.form.photos.length + '/' + MAXP;
+}
+function hydrate(){
+  document.querySelectorAll('.thumb[data-pid]:not([data-ready])').forEach(function(btn){
+    loadPhoto(btn.dataset.pid).then(function(url){
+      if (!url || !btn.isConnected) return;
+      btn.dataset.ready = '1';
+      var img = el('img', { alt: '하자 사진' }); img.src = url;
+      btn.replaceChildren(img);
+      btn.onclick = function(){ openLb(url); };
+    });
+  });
+}
+var armed = null, armTimer = null;
+function itemEl(d){
+  var thumbs = el('div', { class: 'thumbs' });
+  (d.photos || []).forEach(function(p){ thumbs.append(el('button', { type: 'button', class: 'thumb', 'aria-label': '사진 크게 보기', data: { pid: p.id } })); });
+  var edit = el('button', { type: 'button', class: 'btn btn-sm', text: '수정' });
+  edit.addEventListener('click', function(){ startEdit(d); });
+  var del = el('button', { type: 'button', class: 'btn btn-sm btn-danger', text: '삭제' });
+  if (armed === d.id) { del.setAttribute('data-armed', ''); del.textContent = '한 번 더 누르면 삭제'; }
+  del.addEventListener('click', function(){
+    if (armed !== d.id) {
+      armed = d.id; clearTimeout(armTimer);
+      armTimer = setTimeout(function(){ armed = null; renderList(); }, 4000);
+      renderList(); return;
+    }
+    armed = null; clearTimeout(armTimer);
+    removeDefect(d);
+  });
+  var sub = [dayLabel(dayOf(d)), d.trade, d.place].filter(Boolean).join(' · ');
+  return el('div', { class: 'item' },
+    el('div', { class: 'item-sub', text: sub }),
+    el('div', { class: 'item-desc', text: d.desc }),
+    (d.photos && d.photos.length) ? thumbs : null,
+    el('div', { class: 'row' }, edit, del));
+}
+function renderList(){
+  var box = $('#list');
+  var items = unitDefects();
+  if (items === null) {
+    $('#list-title').textContent = '이 세대의 기록';
+    box.replaceChildren(el('p', { class: 'hint', text: '위에서 동과 호수를 입력하면 이 세대에 저장한 하자가 여기에 쌓입니다.' }));
+    return;
+  }
+  $('#list-title').textContent = curDong() + '동 ' + curHo() + '호 기록 ' + items.length + '건';
+  if (!items.length) {
+    box.replaceChildren(el('p', { class: 'hint', text: S.day === 'all' ? '아직 저장한 하자가 없습니다. 위 양식으로 첫 하자를 기록해 보세요.' : '이 세대에 ' + dayName() + ' 저장한 하자가 없습니다. 다른 날짜 기록은 위 「점검 날짜」에서 볼 수 있습니다.' }));
+    return;
+  }
+  box.replaceChildren.apply(box, items.map(itemEl));
+  hydrate();
+}
+function renderDay(){
+  var sel = $('#day'), counts = new Map(), today = dayStr(Date.now());
+  S.defects.forEach(function(d){ var k = dayOf(d); counts.set(k, (counts.get(k) || 0) + 1); });
+  if (S.day !== 'all' && S.day !== 'today' && !counts.has(S.day)) S.day = 'today';
+  var opts = [['today', '오늘 ' + Number(today.slice(5, 7)) + '/' + Number(today.slice(8)) + ' (' + (counts.get(today) || 0) + '건)']];
+  Array.from(counts.keys()).filter(function(k){ return k !== today; }).sort().reverse().forEach(function(k){
+    opts.push([k, dayLabel(k) + ' (' + counts.get(k) + '건)']);
+  });
+  opts.push(['all', '전체 날짜 (' + S.defects.length + '건)']);
+  sel.replaceChildren.apply(sel, opts.map(function(o){ return el('option', { value: o[0], text: o[1] }); }));
+  sel.value = S.day;
+  $('#day-hint').textContent = S.day === 'all'
+    ? '모든 날짜의 기록이 함께 보이고, 엑셀에도 모두 들어갑니다.'
+    : '선택한 날짜에 처음 저장한 기록만 보이고, 엑셀에도 그 기록만 들어갑니다.';
+}
+function renderScope(){
+  var sel = $('#scope'), prev = sel.value || 'all';
+  var d = curDong(), h = curHo(), v = viewDefects();
+  var opts = [['all', '모든 세대 (' + v.length + '건)']];
+  if (d) opts.push(['dong', d + '동 전체 (' + v.filter(function(x){ return x.dong === d; }).length + '건)']);
+  if (d && h) opts.push(['unit', d + '동 ' + h + '호 (' + v.filter(function(x){ return x.dong === d && x.ho === h; }).length + '건)']);
+  sel.replaceChildren.apply(sel, opts.map(function(o){ return el('option', { value: o[0], text: o[1] }); }));
+  sel.value = opts.some(function(o){ return o[0] === prev; }) ? prev : 'all';
+  $('#export').textContent = '엑셀 파일로 저장 (' + scopeList().length + '건)';
+}
+function renderForm(){
+  var ed = !!S.editing;
+  $('#form-title').textContent = ed ? '하자 수정' : '하자 입력';
+  $('#save').textContent = ed ? '수정 저장' : '저장하고 다음';
+  $('#cancel-edit').hidden = !ed;
+}
+function renderAll(){
+  renderNote(); renderDay(); renderMeta(); renderRecent(); renderChips(); renderFormPhotos(); renderList(); renderScope(); renderForm();
+}
+$('#day').addEventListener('change', function(e){
+  S.day = e.target.value;
+  if (S.editing) cancelEdit();
+  renderAll();
+});
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden) return;
+  renderDay(); renderMeta(); renderRecent(); renderList(); renderScope();
+});
+
+/* ---------- input handling ---------- */
+function onUnitInput(){
+  LS.set('dong', $('#dong').value); LS.set('ho', $('#ho').value);
+  if (S.editing) cancelEdit();
+  renderMeta(); renderRecent(); renderList(); renderScope();
+}
+function onFormInput(){
+  LS.set('trade', $('#trade').value); LS.set('place', $('#place').value);
+  renderChips();
+}
+$('#dong').addEventListener('input', onUnitInput);
+$('#ho').addEventListener('input', onUnitInput);
+$('#trade').addEventListener('input', onFormInput);
+$('#place').addEventListener('input', onFormInput);
+$('#desc').addEventListener('input', renderChips);
+
+/* ---------- photos ---------- */
+function compress(file){
+  var url = URL.createObjectURL(file);
+  return new Promise(function(res, rej){
+    var img = new Image();
+    img.onload = function(){ res(img); };
+    img.onerror = function(){ rej(new Error('image')); };
+    img.src = url;
+  }).then(function(img){
+    var max = 960, q = 0.72, out = '', w = 0, h = 0;
+    for (var i = 0; i < 8; i++) {
+      var s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      w = Math.max(1, Math.round(img.naturalWidth * s));
+      h = Math.max(1, Math.round(img.naturalHeight * s));
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      out = c.toDataURL('image/jpeg', q);
+      if (out.length <= 190000) break;
+      if (q > 0.5) q -= 0.1; else max = Math.round(max * 0.8);
+    }
+    return { data: out, w: w, h: h };
+  }).then(function(r){ URL.revokeObjectURL(url); return r; }, function(e){ URL.revokeObjectURL(url); throw e; });
+}
+async function addFiles(files){
+  var room = MAXP - S.form.photos.length;
+  if (room <= 0) { toast('사진은 하자당 최대 ' + MAXP + '장입니다'); return; }
+  if (files.length > room) toast('사진은 하자당 최대 ' + MAXP + '장이라 ' + room + '장만 추가합니다');
+  $('#photo-busy').textContent = '사진 처리 중…';
+  for (var i = 0; i < Math.min(room, files.length); i++) {
+    try {
+      var r = await compress(files[i]);
+      S.form.photos.push({ id: null, data: r.data, w: r.w, h: r.h, isNew: true });
+      renderFormPhotos();
+    } catch (e) { toast('사진을 읽지 못했습니다'); }
+  }
+  $('#photo-busy').textContent = '';
+}
+['cam', 'alb'].forEach(function(id){
+  $('#' + id).addEventListener('change', function(e){
+    var files = Array.from(e.target.files || []);
+    e.target.value = '';
+    addFiles(files);
+  });
+});
+
+/* ---------- save / edit / delete ---------- */
+function showErr(msg){ var p = $('#form-err'); p.textContent = msg || ''; p.hidden = !msg; }
+function resetEntry(){
+  $('#desc').value = '';
+  S.form.photos = [];
+  S.editing = null;
+  showErr('');
+  renderChips(); renderFormPhotos(); renderForm();
+}
+function startEdit(d){
+  S.editing = d.id;
+  $('#trade').value = d.trade || ''; $('#place').value = d.place || ''; $('#desc').value = d.desc || '';
+  S.form.photos = (d.photos || []).map(function(p){ return { id: p.id, w: p.w, h: p.h, data: S.photos.get(p.id) || null, isNew: false }; });
+  showErr(''); renderChips(); renderFormPhotos(); renderForm();
+  $('#entry').scrollIntoView({ block: 'start' });
+}
+function cancelEdit(){ resetEntry(); }
+$('#cancel-edit').addEventListener('click', cancelEdit);
+
+$('#entry').addEventListener('submit', async function(ev){
+  ev.preventDefault();
+  if (S.busy) return;
+  var dong = curDong(), ho = curHo();
+  var trade = $('#trade').value.trim(), place = $('#place').value.trim(), desc = $('#desc').value.trim();
+  if (!dong || !ho) { showErr('위에서 동과 호수를 먼저 입력하세요.'); return; }
+  if (!desc) { showErr('하자내용을 입력하거나 아래 항목에서 고르세요.'); return; }
+  showErr('');
+  S.busy = true; $('#save').disabled = true; $('#save').textContent = '저장 중…';
+  try {
+    var editing = S.editing ? S.defects.find(function(x){ return x.id === S.editing; }) : null;
+    var id = editing ? editing.id : newId('d');
+    var refs = [];
+    for (var i = 0; i < S.form.photos.length; i++) {
+      var p = S.form.photos[i];
+      if (p.isNew) {
+        var pid = newId('p');
+        await writePhoto(pid, { kind: 'photo', defect: id, dong: dong, ho: ho, data: p.data, w: p.w, h: p.h });
+        S.photos.set(pid, p.data);
+        refs.push({ id: pid, w: p.w, h: p.h });
+      } else refs.push({ id: p.id, w: p.w, h: p.h });
+    }
+    await writeDefect(id, { kind: 'defect', dong: dong, ho: ho, trade: trade, place: place, desc: desc, photos: refs,
+      ts: editing ? editing.ts : Date.now(), upd: Date.now() });
+    if (editing) {
+      var old = editing.photos || [];
+      for (var j = 0; j < old.length; j++) {
+        if (!refs.some(function(r){ return r.id === old[j].id; })) await dropPhoto(old[j].id);
+      }
+    }
+    var wasEdit = !!editing;
+    if (!wasEdit && S.day !== 'all') S.day = 'today';
+    resetEntry(); renderAll();
+    toast(wasEdit ? '수정했습니다' : '저장했습니다');
+  } catch (e) {
+    showErr(failMsg(e));
+  } finally {
+    S.busy = false; $('#save').disabled = false; renderForm();
+  }
+});
+
+async function removeDefect(d){
+  try {
+    await dropDefect(d.id);
+    var ph = d.photos || [];
+    for (var i = 0; i < ph.length; i++) await dropPhoto(ph[i].id);
+    if (S.editing === d.id) resetEntry();
+    renderAll();
+    toast('삭제했습니다');
+  } catch (e) { toast(failMsg(e)); }
+}
+
+/* ---------- Excel export ---------- */
+function scopeList(){
+  var v = $('#scope').value, d = curDong(), h = curHo();
+  var list = viewDefects();
+  if (v === 'dong') list = list.filter(function(x){ return x.dong === d; });
+  if (v === 'unit') list = list.filter(function(x){ return x.dong === d && x.ho === h; });
+  return list.sort(function(a, b){ return nat(a.dong, b.dong) || nat(a.ho, b.ho) || (a.ts || 0) - (b.ts || 0); });
+}
+async function preload(ids, onProg){
+  var i = 0, done = 0;
+  var workers = [];
+  for (var n = 0; n < Math.min(4, ids.length); n++) {
+    workers.push((async function(){
+      while (i < ids.length) {
+        var id = ids[i++];
+        var v = await loadPhoto(id);
+        if (!v) { await sleep(600); v = await loadPhoto(id); }
+        done++; onProg(done);
+      }
+    })());
+  }
+  await Promise.all(workers);
+}
+function todayStr(){
+  var d = new Date(), z = function(n){ return String(n).padStart(2, '0'); };
+  return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+}
+function anchorSave(name, blob){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
+  return Promise.resolve();
+}
+async function exportXlsx(){
+  var msg = $('#export-msg'), btn = $('#export');
+  if (!window.ExcelJS) { msg.textContent = '엑셀 라이브러리를 불러오지 못했습니다. 새로고침한 뒤 다시 시도하세요.'; return; }
+  var list = scopeList();
+  if (!list.length) { msg.textContent = '내보낼 기록이 없습니다. 위 「점검 날짜」를 확인하세요.'; return; }
+  var sc = $('#scope').value;
+  var fnameBase = '하자점검_' + (S.day === 'all' ? '전체_' + todayStr() : selDay())
+    + (sc === 'dong' ? '_' + curDong() + '동' : sc === 'unit' ? '_' + curDong() + '동' + curHo() + '호' : '');
+  fnameBase = fnameBase.replace(/[\\\/:*?"<>|]/g, '-');
+  btn.disabled = true;
+  try {
+    var ids = [];
+    list.forEach(function(d){ (d.photos || []).forEach(function(p){ ids.push(p.id); }); });
+    if (ids.length) await preload(ids, function(n){ msg.textContent = '사진 불러오는 중 ' + n + '/' + ids.length; });
+    msg.textContent = '엑셀 파일 만드는 중…';
+
+    var PH = 100, GAP = 6, PAD = 6;
+    var wb = new ExcelJS.Workbook();
+    var ws = wb.addWorksheet('하자목록', { views: [{ state: 'frozen', ySplit: 1 }] });
+    ws.columns = [
+      { header: '동', key: 'dong', width: 8 }, { header: '호수', key: 'ho', width: 10 },
+      { header: '공종', key: 'trade', width: 12 }, { header: '위치', key: 'place', width: 14 },
+      { header: '하자내용', key: 'desc', width: 36 }, { header: '사진', key: 'photo', width: 20 }
+    ];
+    var head = ws.getRow(1);
+    head.height = 24;
+    head.eachCell(function(c){
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3347' } };
+      c.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
+
+    var layouts = [], maxPx = 120, missing = 0;
+    list.forEach(function(d){
+      var items = [], x = PAD;
+      (d.photos || []).forEach(function(p){
+        var data = S.photos.get(p.id);
+        if (!data) { missing++; return; }
+        var pw = Math.max(40, Math.min(200, Math.round(PH * (p.w || 4) / (p.h || 3))));
+        items.push({ data: data, x: x, w: pw });
+        x += pw + GAP;
+      });
+      layouts.push(items);
+      if (items.length) maxPx = Math.max(maxPx, x - GAP + PAD);
+    });
+    var colChars = maxPx / 7 + 2;
+    ws.getColumn(6).width = colChars;
+    var colPx = Math.floor(colChars * 7 + 5);
+    var rowPt = (PH + 2 * PAD) * 0.75;
+
+    list.forEach(function(d, idx){
+      var row = ws.addRow({ dong: d.dong, ho: d.ho, trade: d.trade || '', place: d.place || '', desc: d.desc || '', photo: '' });
+      row.eachCell(function(c){ c.alignment = { vertical: 'middle', wrapText: true }; });
+      var items = layouts[idx];
+      if (items.length) {
+        row.height = rowPt;
+        items.forEach(function(it){
+          var id = wb.addImage({ base64: it.data, extension: 'jpeg' });
+          ws.addImage(id, {
+            tl: { col: 5 + it.x / colPx, row: (row.number - 1) + PAD / (rowPt / 0.75) },
+            ext: { width: it.w, height: PH }, editAs: 'oneCell'
+          });
+        });
+      } else row.height = 24;
+    });
+
+    var buf = await wb.xlsx.writeBuffer();
+    var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var fname = fnameBase + '.xlsx';
+    if (S.downloads) await S.downloads.save({ filename: fname, data: blob });
+    else await anchorSave(fname, blob);
+    markExported(list);
+    msg.textContent = list.length + '건을 엑셀로 저장했습니다.' + (missing ? ' 사진 ' + missing + '장은 불러오지 못해 빠졌습니다.' : '');
+  } catch (e) {
+    var c = e && e.code;
+    if (c === 'declined') msg.textContent = '저장을 취소했습니다.';
+    else if (c === 'host_unavailable') msg.textContent = '이 앱에서는 파일을 저장할 수 없습니다. 브라우저나 컴퓨터에서 열어 주세요.';
+    else if (c === 'too_large') msg.textContent = '파일이 너무 큽니다. 범위를 동 또는 세대 단위로 줄여 다시 저장하세요.';
+    else if (c === 'rate_limited') msg.textContent = '잠시 후 다시 눌러 주세요.';
+    else msg.textContent = '엑셀 파일을 만들지 못했습니다. 범위를 줄여 다시 시도하세요.';
+  } finally { btn.disabled = false; }
+}
+$('#export').addEventListener('click', exportXlsx);
+
+/* ---------- start over: erase everything (asks inside the page, warns about unsaved records) ---------- */
+$('#clear-open').addEventListener('click', function(){
+  var n = S.defects.length;
+  $('#clear-msg').textContent = '';
+  if (!n) { $('#clear-box').hidden = true; $('#clear-msg').textContent = '지울 기록이 없습니다.'; return; }
+  var ph = S.defects.reduce(function(a, d){ return a + (d.photos || []).length; }, 0);
+  var un = unexported().length;
+  var t = '모든 날짜의 기록 ' + n + '건과 사진 ' + ph + '장을 지웁니다. 되돌릴 수 없습니다.';
+  t += un ? ' 아직 엑셀로 저장하지 않은 기록이 ' + un + '건 있습니다. 먼저 엑셀로 저장하세요.' : ' 모두 엑셀로 저장한 기록입니다.';
+  $('#clear-text').textContent = t;
+  $('#clear-go').textContent = un ? '저장 안 한 기록까지 모두 지우기' : '모두 지우기';
+  $('#clear-box').hidden = false;
+});
+$('#clear-cancel').addEventListener('click', function(){ $('#clear-box').hidden = true; });
+$('#clear-go').addEventListener('click', async function(){
+  if (S.busy) return;
+  S.busy = true;
+  var go = $('#clear-go'); go.disabled = true;
+  var fails = 0, list = S.defects.slice();
+  try {
+    if (S.col) {
+      for (var i = 0; i < list.length; i++) {
+        try {
+          await dropDefect(list[i].id);
+          var ph = list[i].photos || [];
+          for (var j = 0; j < ph.length; j++) await dropPhoto(ph[j].id);
+        } catch (e) { fails++; }
+      }
+    } else {
+      S.defects = [];
+      S.photos.clear();
+      await IDB.clear();
+    }
+    if (S.editing) resetEntry();
+    if (!fails) { try { localStorage.setItem('hj:exp', '{}'); } catch (e) {} S.day = 'today'; }
+    $('#clear-box').hidden = true;
+    renderAll();
+    $('#clear-msg').textContent = fails ? fails + '건은 지우지 못했습니다. 다시 시도하세요.' : '모든 기록을 지웠습니다. 새로 시작하세요.';
+  } finally {
+    go.disabled = false; S.busy = false;
+  }
+});
+
+/* ---------- start ---------- */
+async function use(name){
+  try { return (window.claude && window.claude.use) ? await window.claude.use(name) : null; } catch (e) { return null; }
+}
+async function init(){
+  $('#dong').value = LS.get('dong'); $('#ho').value = LS.get('ho');
+  $('#trade').value = LS.get('trade'); $('#place').value = LS.get('place');
+  renderAll();
+
+  var res = await Promise.all([use('db'), use('user'), use('downloads')]);
+  var db = res[0], user = res[1];
+  S.downloads = res[2];
+
+  var uid = null;
+  try { uid = user ? await user.id() : null; } catch (e) { uid = null; }
+  if (!db || !uid) {
+    try {
+      await IDB.open();
+      var rows = await IDB.all();
+      rows.forEach(function(r){
+        if (r.kind === 'photo') S.photos.set(r.id, r.data);
+        else if (r.kind === 'defect') S.defects.push(r);
+      });
+      S.mode = 'local';
+    } catch (e) { S.mode = 'nodb'; }
+    renderAll(); return;
+  }
+
+  S.col = db.collection('data/users/' + uid);
+  var slow = setTimeout(function(){ if (S.mode === 'loading') { S.mode = 'slow'; renderNote(); } }, 10000);
+  S.col.where('kind', '==', 'defect').onSnapshot(function(snap){
+    S.defects = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
+    if (!snap.metadata.fromCache) { clearTimeout(slow); if (S.mode !== 'readonly') S.mode = 'ready'; }
+    renderAll();
+  }, function(err){
+    clearTimeout(slow); S.mode = 'error'; renderAll();
+  });
+  renderAll();
+}
+init();
+})();
+</script>
+
+</body>
+</html>
